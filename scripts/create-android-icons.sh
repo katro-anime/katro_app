@@ -2,25 +2,27 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ICON="app/icon.jpg"
+# KATRO pre-generated PNG icons
+ICON_DIR="."
 RES="android/app/src/main/res"
 MANIFEST="android/app/src/main/AndroidManifest.xml"
 
-# Detect ImageMagick
-if command -v magick >/dev/null 2>&1; then
-  IM_CMD="magick"
-elif command -v convert >/dev/null 2>&1; then
-  IM_CMD="convert"
-else
-  echo "ERROR: ImageMagick is not installed!"
-  exit 1
-fi
+echo "Checking KATRO icon files..."
 
-# Check required files
-if [ ! -s "$ICON" ]; then
-  echo "ERROR: app/icon.jpg is missing or empty"
-  exit 1
-fi
+# Check all required source images
+for file in \
+  "$ICON_DIR/ic_launcher_mdpi.png" \
+  "$ICON_DIR/ic_launcher_hdpi.png" \
+  "$ICON_DIR/ic_launcher_xhdpi.png" \
+  "$ICON_DIR/ic_launcher_xxhdpi.png" \
+  "$ICON_DIR/ic_launcher_xxxhdpi.png" \
+  "$ICON_DIR/ic_launcher_foreground.png"; do
+
+  if [ ! -s "$file" ]; then
+    echo "ERROR: Missing icon: $file"
+    exit 1
+  fi
+done
 
 if [ ! -f "$MANIFEST" ]; then
   echo "ERROR: AndroidManifest.xml not found"
@@ -37,39 +39,26 @@ mkdir -p "$RES/mipmap-xxxhdpi"
 mkdir -p "$RES/mipmap-anydpi-v26"
 mkdir -p "$RES/values"
 
-echo "Generating KATRO launcher icons..."
+echo "Installing KATRO PNG icons..."
 
-# Generate standard launcher icons
-"$IM_CMD" "$ICON" -strip -resize 48x48! \
-  "$RES/mipmap-mdpi/ic_launcher.png"
+# Copy original density icons
+cp ic_launcher_mdpi.png "$RES/mipmap-mdpi/ic_launcher.png"
+cp ic_launcher_hdpi.png "$RES/mipmap-hdpi/ic_launcher.png"
+cp ic_launcher_xhdpi.png "$RES/mipmap-xhdpi/ic_launcher.png"
+cp ic_launcher_xxhdpi.png "$RES/mipmap-xxhdpi/ic_launcher.png"
+cp ic_launcher_xxxhdpi.png "$RES/mipmap-xxxhdpi/ic_launcher.png"
 
-"$IM_CMD" "$ICON" -strip -resize 72x72! \
-  "$RES/mipmap-hdpi/ic_launcher.png"
-
-"$IM_CMD" "$ICON" -strip -resize 96x96! \
-  "$RES/mipmap-xhdpi/ic_launcher.png"
-
-"$IM_CMD" "$ICON" -strip -resize 144x144! \
-  "$RES/mipmap-xxhdpi/ic_launcher.png"
-
-"$IM_CMD" "$ICON" -strip -resize 192x192! \
-  "$RES/mipmap-xxxhdpi/ic_launcher.png"
-
-# Generate round launcher icons
+# Create round variants
 for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
   cp "$RES/mipmap-$density/ic_launcher.png" \
      "$RES/mipmap-$density/ic_launcher_round.png"
 done
 
-# Generate adaptive icon foreground
-"$IM_CMD" "$ICON" -strip \
-  -resize 324x324 \
-  -gravity center \
-  -background none \
-  -extent 432x432 \
-  "$RES/drawable-nodpi/ic_launcher_foreground.png"
+# Copy adaptive foreground
+cp ic_launcher_foreground.png \
+   "$RES/drawable-nodpi/ic_launcher_foreground.png"
 
-# Set KATRO background color
+# Adaptive icon background color
 cat > "$RES/values/katro_icon_colors.xml" <<'EOF'
 <resources>
     <color name="katro_icon_background">#FFFFFF</color>
@@ -94,7 +83,7 @@ cat > "$RES/mipmap-anydpi-v26/ic_launcher_round.xml" <<'EOF'
 </adaptive-icon>
 EOF
 
-# Link KATRO icons in AndroidManifest
+# Update AndroidManifest
 python3 - <<'PY'
 from pathlib import Path
 import re
@@ -121,10 +110,10 @@ content = content[:match.start()] + tag + content[match.end():]
 
 manifest.write_text(content, encoding="utf-8")
 
-print("KATRO icon linked successfully!")
+print("KATRO launcher icons linked successfully!")
 PY
 
-# Verify generated files
+# Verify resources
 for file in \
   "$RES/mipmap-mdpi/ic_launcher.png" \
   "$RES/mipmap-hdpi/ic_launcher.png" \
@@ -140,9 +129,8 @@ for file in \
     echo "ERROR: Missing resource: $file"
     exit 1
   fi
-
 done
 
 echo "=================================="
-echo "KATRO ICON GENERATED SUCCESSFULLY"
+echo "KATRO ICONS INSTALLED SUCCESSFULLY"
 echo "=================================="
